@@ -16,14 +16,15 @@ Run only when the user types `/flow:pair NN`. You drive (write tests and code), 
 ## Hard Rules
 
 - Talk to the user in their language; commits, story files and engram entries are in English.
-- **No production code without a failing test you ran and showed.** Follow `references/strict-tdd.md`.
+- **No production code without a failing test you ran and showed.** Follow `references/strict-tdd.md`; a static-only check fix follows the narrow exception below.
 - **Expected values come from the acceptance criteria**, never computed with the code under test.
 - Stage named paths only: never `git add -A` or `git add .`. Never `--no-verify`, never bypass a git hook.
-- Before each code commit run `git diff <test-commit> -- <test files>`; it must be empty (tamper check). Never edit a committed test to reach green.
+- Before each code commit run `git diff <test-commit> -- <test files>`; it must be empty (tamper check). Never edit a committed test to reach green; a separately approved assertion correction follows the exception below.
 - Unlike hola-ai, pair commits by itself: the committed red test is the tamper evidence. Each `test:` commit and its `feat:`/`fix:` commit form one work unit; never squash them.
 - Do only what the story asks; anything else goes in the final summary as a suggestion.
 - Push only after green and only if the user asks. Never squash or rebase-merge.
 - Ignore old engram topics `sdd/*` and `sdd-init/*`.
+- For static-check evidence, approved assertion correction, characterization test and retrospective reassessment, follow `references/verification-exceptions.md`; prior verdicts remain unchanged.
 
 ## Decision Gates
 

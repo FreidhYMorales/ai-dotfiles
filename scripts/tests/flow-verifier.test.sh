@@ -71,7 +71,9 @@ for agent in "$AGENT" "$OPENCODE_AGENT"; do
   check3=$(grep -E '^3\. Commit order:' <<<"$checks")
   # shellcheck disable=SC2016 # literal markdown backticks
   assert "$name: check 3 accepts a logged regression-round fix" \
-    grep -qF 'A regression-round `fix(...)` commit needs no new `test(...)` commit only when the story `## Log` names the existing test it turns green.' <<<"$check3"
+    grep -qF 'A regression-round `fix(...)` commit needs no new `test(...)` commit only when the story `## Log` names the existing test it turns green' <<<"$check3"
+  assert "$name: static-check exception requires documented evidence" \
+    grep -qF 'documented static-check evidence satisfies the exceptions reference' <<<"$check3"
   assert "$name: Hard Rules hold no regression-round wording" test -n "$hard_rules" -a -z "$(grep -Fi 'regression' <<<"$hard_rules")"
 done
 
