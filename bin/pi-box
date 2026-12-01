@@ -7,6 +7,8 @@
 #   - Invisible: the rest of HOME (~/.ssh, ~/.config/gh, restic password,
 #     ~/.claude, sibling projects) and the host /tmp.
 #   - Sessions go to ~/.local/state/pi-box/sessions.
+#   - PATH keeps pi's bin plus the host's /usr and /opt entries, so toolchains
+#     installed there (rustup, /usr/local/cargo/bin) still run; HOME entries drop.
 #   - Network: none, except ollama bridged in as 127.0.0.1:11434 (needs socat;
 #     PI_BOX_OLLAMA=host:port for another server). PI_BOX_NETWORK=host shares
 #     the full host network instead; PI_BOX_NETWORK=none gives no network at all.
@@ -39,6 +41,28 @@ else
   cmd=("$pi_dir/bin/pi" "$@")
 fi
 
+# PATH inside the box: pi's bin, then the host tool directories the box can see
+# (/usr, /opt), so toolchains installed outside /usr/bin (rustup's
+# /usr/local/cargo/bin on CI) still run. Entries under HOME stay invisible.
+box_path=$pi_dir/bin
+IFS=: read -ra host_paths <<<"${PATH:-}"
+for entry in "${host_paths[@]}"; do
+  case $entry in
+    /usr/* | /opt/*) ;;
+    *) continue ;;
+  esac
+  case ":$box_path:" in
+    *":$entry:"*) continue ;;
+  esac
+  box_path+=:$entry
+done
+for entry in /usr/local/bin /usr/bin; do
+  case ":$box_path:" in
+    *":$entry:"*) ;;
+    *) box_path+=:$entry ;;
+  esac
+done
+
 args=(
   --ro-bind /usr /usr
   --symlink usr/bin /bin
@@ -56,7 +80,7 @@ args=(
   --ro-bind-try "$root/.git" "$root/.git"
   --chdir "$PWD"
   --setenv HOME "$HOME"
-  --setenv PATH "$pi_dir/bin:/usr/local/bin:/usr/bin"
+  --setenv PATH "$box_path"
   --setenv PI_CODING_AGENT_SESSION_DIR "$state/sessions"
   --unshare-all
   --die-with-parent

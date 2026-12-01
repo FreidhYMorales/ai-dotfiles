@@ -85,6 +85,16 @@ assert '/tmp is private to the sandbox' test ! -e /tmp/box-tmp-probe
 box "$project" 'echo x >/usr/box-probe 2>&1; echo "exit=$?"'
 assert 'the system is read-only' says 'exit=1'
 
+echo "== the box PATH =="
+
+mkdir -p "$home/bin"
+saved_path=$PATH
+PATH="$home/bin:$PATH"
+box "$project" 'printf "%s\n" "$PATH"'
+PATH=$saved_path
+assert 'the box PATH keeps /usr tool directories' says ':/usr/bin'
+assert 'a PATH entry under HOME stays out of the box' lacks ":$home/bin"
+
 echo "== git metadata cannot be planted =="
 
 # delegate-local runs git on the host inside the worker clone, so a config key
