@@ -8,7 +8,7 @@ root=${1:-$here/..}
 unset CHECK_SHELL_CHANGED
 
 steps=(shell:check-shell.sh json:check-json.sh structure:check-structure.sh
-  settings:check-settings.sh skills:check-skills.sh workflows:check-workflows.sh tests:run-tests.sh bench:check-bench.sh)
+  settings:check-settings.sh skills:check-skills.sh workflows:check-workflows.sh tests:run-tests.sh)
 failed=()
 for step in "${steps[@]}"; do
   name=${step%%:*}

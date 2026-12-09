@@ -270,7 +270,7 @@ for s in check-shell.sh check-json.sh check-structure.sh check-settings.sh check
     failures=$((failures + 1))
   fi
 done
-for s in run-tests.sh check-bench.sh check.sh; do
+for s in run-tests.sh check.sh; do
   if grep -qF "scripts/$s" <<<"$fast_recipe"; then
     printf 'FAIL  check-fast does not run %s\n%s\n' "$s" "$fast_recipe"
     failures=$((failures + 1))

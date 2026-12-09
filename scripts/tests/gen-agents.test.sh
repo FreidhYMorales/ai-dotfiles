@@ -198,8 +198,8 @@ assert 'this repo verifies' test "$LAST_EXIT" -eq 0
 # A source change the goldens were not regenerated for.
 STALE="$TMP_ROOT/stale"
 mkdir -p "$STALE/plugins"
-cp -r "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$STALE/plugins/"
-cp -r "$ROOT/claude" "$STALE/"
+cp -R "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$STALE/plugins/"
+cp -R "$ROOT/claude" "$STALE/"
 printf '\nA line the goldens lack.\n' >>"$STALE/plugins/flow/skills/plan-review/SKILL.md"
 verify "$STALE"
 assert 'a stale golden fails' test "$LAST_EXIT" -ne 0
@@ -209,8 +209,8 @@ assert 'stale: names only OpenCode files' test -z "$(grep -F 'antigravity/' <<<"
 # A Claude-only form the rewrite does not cover.
 LEFT="$TMP_ROOT/leftover"
 mkdir -p "$LEFT/plugins"
-cp -r "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$LEFT/plugins/"
-cp -r "$ROOT/claude" "$LEFT/"
+cp -R "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$LEFT/plugins/"
+cp -R "$ROOT/claude" "$LEFT/"
 # shellcheck disable=SC2016 # a literal Claude-only form
 printf '\nSee ${CLAUDE_PLUGIN_ROOT}/agents.\n' >>"$LEFT/plugins/flow/agents/plan-reviewer.md"
 verify "$LEFT"
@@ -222,8 +222,8 @@ echo "== bare support-file references =="
 # A copy of the sources whose plan-review names support files of its own.
 REFS="$TMP_ROOT/refs"
 mkdir -p "$REFS/plugins"
-cp -r "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$REFS/plugins/"
-cp -r "$ROOT/claude" "$REFS/"
+cp -R "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$REFS/plugins/"
+cp -R "$ROOT/claude" "$REFS/"
 REFS_SKILL="$REFS/plugins/flow/skills/plan-review"
 mkdir -p "$REFS_SKILL/references" "$REFS_SKILL/templates" "$REFS_SKILL/cheatsheets" "$REFS_SKILL/assets"
 touch "$REFS_SKILL/references/x.md" "$REFS_SKILL/templates/y.md" "$REFS_SKILL/cheatsheets/z.md" "$REFS_SKILL/assets/w.json"
@@ -268,8 +268,8 @@ assert "refs: $target cheatsheets and assets become absolute" grep -qxF \
 # A bare reference the rewrite does not cover: plain prose, no backticks.
 BARE="$TMP_ROOT/bare"
 mkdir -p "$BARE/plugins"
-cp -r "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$BARE/plugins/"
-cp -r "$ROOT/claude" "$BARE/"
+cp -R "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$BARE/plugins/"
+cp -R "$ROOT/claude" "$BARE/"
 mkdir -p "$BARE/plugins/flow/skills/plan-review/references"
 touch "$BARE/plugins/flow/skills/plan-review/references/x.md"
 printf '\nSee references/x.md for details.\n' >>"$BARE/plugins/flow/skills/plan-review/SKILL.md"
@@ -282,8 +282,8 @@ echo "== agents that use engram =="
 # A copy of the sources whose reviewer also asks for an engram tool.
 MEM="$TMP_ROOT/mem"
 mkdir -p "$MEM/plugins"
-cp -r "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$MEM/plugins/"
-cp -r "$ROOT/claude" "$MEM/"
+cp -R "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$MEM/plugins/"
+cp -R "$ROOT/claude" "$MEM/"
 awk '/^tools: / { $0 = $0 ", mcp__engram__mem_search" } 1' "$ROOT/plugins/flow/agents/plan-reviewer.md" \
   >"$MEM/plugins/flow/agents/plan-reviewer.md"
 MEM_OUT="$TMP_ROOT/mem-out"
@@ -300,8 +300,8 @@ echo "== the OpenCode verifier step =="
 # flow-pair itself is generated in #09.
 CHK="$TMP_ROOT/chk"
 mkdir -p "$CHK/plugins"
-cp -r "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$CHK/plugins/"
-cp -r "$ROOT/claude" "$CHK/"
+cp -R "$ROOT/plugins/flow" "$ROOT/plugins/toolkit" "$CHK/plugins/"
+cp -R "$ROOT/claude" "$CHK/"
 {
   echo
   grep '^6\. \*\*Check\.\*\*' "$ROOT/plugins/flow/skills/pair/SKILL.md"

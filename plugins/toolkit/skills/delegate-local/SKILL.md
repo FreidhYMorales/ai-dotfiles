@@ -31,7 +31,7 @@ Load only when the user runs `/toolkit:delegate-local` or explicitly asks to del
 
 ## Delegation Table
 
-From `bench/worker/run.sh` (pass = hidden check + gate + scope), gpt-oss:20b, run of 2026-10-17: 12/20. One run per task, so treat single results as signals, not verdicts.
+From the local-worker benchmark (pass = hidden check + gate + scope), gpt-oss:20b, run of 2026-10-17: 12/20. One run per task, so treat single results as signals, not verdicts.
 
 | Lang | L1 (one function) | L2 (2-3 files) | L3 (find the bug) |
 |---|---|---|---|
@@ -63,4 +63,4 @@ The task, model and wall time; the diff summary; the independent check result; a
 ## References
 
 - `bin/pi-box` — sandbox: project-only writes, ollama-only network.
-- `bench/worker/` — the benchmark that fills the delegation table.
+- [local-models-npu](https://github.com/FreidhYMorales/local-models-npu) — the benchmark that fills the delegation table.
