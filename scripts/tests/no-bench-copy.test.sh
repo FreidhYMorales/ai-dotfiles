@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Structural test: the local-worker benchmark lives in local-models-npu, so this
+# repo carries no copy of it (no bench/worker, no bench check, no cheat sheets).
+# Run: bash scripts/tests/no-bench-copy.test.sh
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+failures=0
+
+assert() {
+  local label=$1
+  shift
+  if "$@"; then
+    printf 'PASS  %s\n' "$label"
+  else
+    printf 'FAIL  %s\n' "$label"
+    failures=$((failures + 1))
+  fi
+}
+
+# absent PATH: nothing at PATH under the repo root.
+absent() { [[ ! -e $ROOT/$1 ]]; }
+
+# unnamed PATTERN: no tracked file outside the history logs (docs/plans/,
+# docs/ideas.md) and this test names PATTERN.
+unnamed() {
+  local hits
+  hits=$(git -C "$ROOT" grep -lF -e "$1" -- . ':!docs/plans/' ':!docs/ideas.md' \
+    ':!scripts/tests/no-bench-copy.test.sh')
+  [[ -z $hits ]] || printf '%s\n' "$hits"
+  [[ -z $hits ]]
+}
+
+echo "== the benchmark copy is gone =="
+assert 'no bench/worker' absent bench/worker
+assert 'no bench check' absent scripts/check-bench.sh
+assert 'no bench check test' absent scripts/tests/check-bench.test.sh
+assert 'no delegate-local cheat sheets' absent plugins/toolkit/skills/delegate-local/cheatsheets
+
+echo "== nothing names it =="
+assert 'nothing names bench/worker' unnamed 'bench/worker'
+assert 'nothing names check-bench' unnamed 'check-bench'
+assert 'nothing names the old cheat sheet path' unnamed 'delegate-local/cheatsheets'
+
+((failures == 0))
