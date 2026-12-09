@@ -107,7 +107,7 @@ Skill evals (`plugins/<plugin>/evals/`, run with `claude plugin eval`) check tha
 - [x] Off-site engram backup: the restic repo pushed to a private git repo (`FreidhYMorales/engram-backup`) after each backup; Google Drive via an `rclone` repo is still possible later
 - [x] Pause/resume: `cz` (zellij session survives closing the terminal), `pause` hook (instant checkpoint), atomic settings write in `install.sh`
 - [ ] Lid-closed mode on Arch so work survives closing the laptop (thermal limits)
-- [ ] Local workers (pi + ollama): **parked**, dotfiles stay Claude-first. Built: `pi-box`, draft `toolkit:delegate-local`. Results and how to resume: [docs/local-workers.md](docs/local-workers.md)
+- [ ] Local workers (pi + ollama): **parked**, dotfiles stay Claude-first. Built: `pi-box`, draft `toolkit:delegate-local`; the benchmark lives in [local-models-npu](https://github.com/FreidhYMorales/local-models-npu). Results and how to resume: [docs/local-workers.md](docs/local-workers.md)
 - [ ] Worker isolation, step 2: a dedicated system user for the worker (project access via group/ACL) on top of `pi-box`
 - [x] Worker isolation, step 3: `pi-box` network limited to ollama (socat bridge; no internet, no other local services, no host DNS)
 - [ ] NPU: try OpenVINO for small models on the 47 TOPS NPU

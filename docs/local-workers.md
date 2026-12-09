@@ -14,6 +14,7 @@ Claude orchestrates; a local model (through `pi`) does narrow, checkable coding 
 | ollama on the GPU | `ollama-vulkan` + `/etc/systemd/system/ollama.service.d/igpu.conf` (`OLLAMA_IGPU_ENABLE=1`) |
 | pi 1.3 | official installer (pinned lockfile), `~/.pi/agent/models.json` points at ollama |
 | `bin/pi-box` | bubblewrap sandbox: only the project is writable, HOME hidden, ollama-only network |
+| Benchmark | [local-models-npu](https://github.com/FreidhYMorales/local-models-npu) (`bench/tasks/`, cheat sheets in `bench/cheatsheets/`) |
 | Models | downloaded with `~/Files/models/download-models.sh` (curl + sha256): `ollama pull` kept stalling |
 
 ## Measurements

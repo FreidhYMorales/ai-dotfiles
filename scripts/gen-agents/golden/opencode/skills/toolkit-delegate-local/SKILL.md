@@ -63,3 +63,4 @@ The task, model and wall time; the diff summary; the independent check result; a
 ## References
 
 - `bin/pi-box` — sandbox: project-only writes, ollama-only network.
+- [local-models-npu](https://github.com/FreidhYMorales/local-models-npu) — the benchmark that fills the delegation table.
