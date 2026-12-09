@@ -15,7 +15,6 @@ Claude orchestrates; a local model (through `pi`) does narrow, checkable coding 
 | pi 1.3 | official installer (pinned lockfile), `~/.pi/agent/models.json` points at ollama |
 | `bin/pi-box` | bubblewrap sandbox: only the project is writable, HOME hidden, ollama-only network |
 | Models | downloaded with `~/Files/models/download-models.sh` (curl + sha256): `ollama pull` kept stalling |
-| Benchmark | `bench/worker/` (20 tasks, 8 languages, L1-L3, hidden checks; `validate.sh` proves each check) |
 
 ## Measurements
 
@@ -56,8 +55,7 @@ Fix the benchmark before measuring more, or the numbers lie:
 2. **Formatter checks in gates:** `gofmt -l`, `rustfmt --check`, `ruff format --check`, `shfmt -d`.
 3. **Cheat sheet line:** never delete or weaken existing tests.
 4. **Feedback loop:** feed back only failing lines (not the raw tail); keep the better attempt if the retry breaks more.
-5. Re-score the stored diffs with 1-2 (no model run needed), then re-run with the variants:
-   `WORKER_BENCH_ATTEMPTS=2 WORKER_BENCH_FORMAT=1 WORKER_BENCH_CHEATSHEETS=1 bench/worker/run.sh gpt-oss:20b`.
+5. Re-score the stored diffs with 1-2 (no model run needed), then re-run with the variants.
 
 Ideas still open: Claude writes the tests first (tests as contract), `--thinking high`, qwen3-coder with a smaller context, OpenVINO on the NPU, a dedicated worker user.
 
