@@ -50,4 +50,8 @@ assert 'README points to local-models-npu' points README.md
 assert 'local-workers.md points to local-models-npu' points docs/local-workers.md
 assert 'delegate-local points to local-models-npu' points plugins/toolkit/skills/delegate-local/SKILL.md
 
+# lists_no_bench_step: the README no longer lists bench validation as a check step.
+lists_no_bench_step() { ! grep -qF 'bench task validation' "$ROOT/README.md"; }
+assert 'README lists no bench check step' lists_no_bench_step
+
 ((failures == 0))
