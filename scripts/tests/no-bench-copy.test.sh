@@ -42,4 +42,12 @@ assert 'nothing names bench/worker' unnamed 'bench/worker'
 assert 'nothing names check-bench' unnamed 'check-bench'
 assert 'nothing names the old cheat sheet path' unnamed 'delegate-local/cheatsheets'
 
+# points FILE: FILE names local-models-npu, the benchmark's home.
+points() { grep -qF 'local-models-npu' "$ROOT/$1"; }
+
+echo "== the docs point to the benchmark's home =="
+assert 'README points to local-models-npu' points README.md
+assert 'local-workers.md points to local-models-npu' points docs/local-workers.md
+assert 'delegate-local points to local-models-npu' points plugins/toolkit/skills/delegate-local/SKILL.md
+
 ((failures == 0))
