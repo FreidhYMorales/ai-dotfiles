@@ -195,6 +195,14 @@ assert 'a backup with the assistant store succeeds' test "$LAST_EXIT" -eq 0
 assert 'the snapshot holds the agents store' same "$(snapshot_db "$home" engram.db)" kept
 assert 'the snapshot holds the assistant store in its own folder' \
   same "$(snapshot_db "$home" npu-assistant/engram.db)" 'prefers short answers'
+home=$(ready assistant-change)
+assistant_store "$home" 'first memory'
+backup "$home"
+backup "$home"
+assert 'an unchanged assistant store adds no snapshot' same "$(snapshots "$home" "$home/repo-a")" 1
+sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" "INSERT INTO observations(title) VALUES ('second memory');"
+backup "$home"
+assert 'a change only in the assistant store adds a snapshot' same "$(snapshots "$home" "$home/repo-a")" 2
 home=$(ready no-assistant)
 backup "$home"
 assert 'without the assistant store the backup still succeeds' test "$LAST_EXIT" -eq 0
