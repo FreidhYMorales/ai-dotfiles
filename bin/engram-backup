@@ -422,6 +422,11 @@ restore() {
     failed+=("$DATA_DIR (exists)")
     return
   fi
+  if [[ -e $ASSISTANT_DIR/engram.db && ${FORCE:-0} != 1 ]]; then
+    echo "error: the assistant's store $ASSISTANT_DIR/engram.db already exists; rerun with --restore --force to replace it (the old data is kept aside)" >&2
+    failed+=("$ASSISTANT_DIR (exists)")
+    return
+  fi
   if [[ ${ENGRAM_BACKUP_ALLOW_RUNNING:-} != 1 ]] && pgrep -f 'engram (serve|mcp)' >/dev/null 2>&1; then
     echo "error: engram is running; close every Claude Code session (and stop 'engram serve') before restoring" >&2
     failed+=("engram running")
@@ -433,8 +438,8 @@ restore() {
       db=$(agents_db "$work")
       if [[ -n $db && $(sqlite3 "$db" 'PRAGMA integrity_check;') == ok ]]; then
         snap=$(dirname "$db")
+        stamp=$(date +%Y%m%d-%H%M%S)
         if [[ -e $DATA_DIR ]]; then
-          stamp=$(date +%Y%m%d-%H%M%S)
           mv "$DATA_DIR" "${DATA_DIR%/}.before-restore-$stamp"
           echo "kept the old data at ${DATA_DIR%/}.before-restore-$stamp"
         fi
@@ -443,6 +448,10 @@ restore() {
         find "$snap" -mindepth 1 -maxdepth 1 ! -name npu-assistant -exec cp -a {} "$DATA_DIR/" \;
         echo "restored: $repo -> $DATA_DIR ($(sqlite3 "$DATA_DIR/engram.db" 'SELECT count(*) FROM observations;' 2>/dev/null || echo '?') observation(s))"
         if [[ -f $snap/npu-assistant/engram.db ]]; then
+          if [[ -e $ASSISTANT_DIR ]]; then
+            mv "$ASSISTANT_DIR" "${ASSISTANT_DIR%/}.before-restore-$stamp"
+            echo "kept the assistant's old store at ${ASSISTANT_DIR%/}.before-restore-$stamp"
+          fi
           mkdir -p "$ASSISTANT_DIR"
           cp -a "$snap/npu-assistant/." "$ASSISTANT_DIR/"
           echo "restored: the assistant's store -> $ASSISTANT_DIR"
