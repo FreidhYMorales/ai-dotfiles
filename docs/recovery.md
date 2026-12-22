@@ -58,6 +58,8 @@ engram-backup --verify
 ./install.sh               # now enables the daily backup and weekly verify timers
 ```
 
+The same restore brings back the npu-assistant's own engram store to `~/.local/share/npu-assistant/engram` when the backup holds it (it exists once the assistant has consolidated its first memories). Do it before the assistant's service runs again; `--restore` refuses to replace an existing assistant store without `--force`, which keeps the old one aside like `~/.engram`.
+
 ## 5. Check
 
 Start a session with `cz` and run `/doctor`; the startup notices should stay quiet. `engram search "<something you remember>"` should find old memories.
