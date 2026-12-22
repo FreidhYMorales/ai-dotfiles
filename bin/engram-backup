@@ -62,6 +62,8 @@ esac
 CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/restic
 CONFIG=${ENGRAM_BACKUP_CONFIG:-$CONFIG_DIR/engram.env}
 DATA_DIR=${ENGRAM_DATA_DIR:-$HOME/.engram}
+# The npu-assistant's own engram store (its ENGRAM_DATA_DIR), kept out of the agents' one.
+ASSISTANT_DIR=$HOME/.local/share/npu-assistant/engram
 STAGING=${XDG_CACHE_HOME:-$HOME/.cache}/engram-backup/snapshot
 STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/engram-backup
 HOST=${HOSTNAME:-$(uname -n)}
@@ -128,6 +130,12 @@ stage() {
   local target="$STAGING/engram.db"
   sqlite3 "$DATA_DIR/engram.db" "VACUUM INTO '${target//\'/\'\'}'" || exit 1
   [[ -f $DATA_DIR/protocol-mode.json ]] && cp "$DATA_DIR/protocol-mode.json" "$STAGING/"
+  # The npu-assistant's own store, once its first consolidation has created it.
+  if [[ -f $ASSISTANT_DIR/engram.db ]]; then
+    mkdir -p "$STAGING/npu-assistant"
+    target="$STAGING/npu-assistant/engram.db"
+    sqlite3 "$ASSISTANT_DIR/engram.db" "VACUUM INTO '${target//\'/\'\'}'" || exit 1
+  fi
   return 0
 }
 
