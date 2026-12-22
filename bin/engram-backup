@@ -179,7 +179,7 @@ scan_source() {
 # when gitleaks is missing (error by default). Returns 0 when clean, 1 when
 # secrets were found, 2 when the scan could not run.
 secret_scan() {
-  local findings=0 rc=0 status=0 report line where rule var mark unset_env=()
+  local findings=0 rc=0 status=0 report line where rule var mark file store src unset_env=()
   if ! command -v "$GITLEAKS" >/dev/null; then
     echo "${1:-error}: gitleaks not installed (sudo pacman -S gitleaks); cannot scan for secrets" >&2
     rc=2
@@ -190,7 +190,9 @@ secret_scan() {
     report="$SCAN_DIR/report.json"
     # Row headers carry a per-run mark, so a line in a memory cannot pose as one.
     mark="#row-$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')"
-    if ! scan_source "$STAGING/engram.db" "$mark" >"$SCAN_DIR/src/engram.txt"; then
+    if ! scan_source "$STAGING/engram.db" "$mark" >"$SCAN_DIR/src/engram.txt" ||
+      { [[ -f $STAGING/npu-assistant/engram.db ]] &&
+        ! scan_source "$STAGING/npu-assistant/engram.db" "$mark" >"$SCAN_DIR/src/npu-assistant.txt"; }; then
       echo "error: could not dump the database for the secret scan" >&2
       rc=2
     else
@@ -212,14 +214,18 @@ secret_scan() {
       elif ((findings)); then
         rc=1
         echo "secrets found in the engram database: $findings finding(s)"
-        while IFS=$'\t' read -r rule line; do
-          # Name the row by table and numeric id only: never echo the content.
+        while IFS=$'\t' read -r rule line file; do
+          # Name the row by store, table and numeric id only: never echo the content.
+          store="" src=$SCAN_DIR/src/engram.txt
+          if [[ $file == */npu-assistant.txt ]]; then
+            store="npu-assistant " src=$SCAN_DIR/src/npu-assistant.txt
+          fi
           where=$(awk -v n="$line" -v m="$mark " \
             'index($0, m) == 1 { h = substr($0, length(m) + 1) } NR == n { print h; exit }' \
-            "$SCAN_DIR/src/engram.txt")
+            "$src")
           [[ -n $where ]] || where="line $line of the scan source"
-          echo "  $rule in $where"
-        done < <(jq -r '.[] | [.RuleID, .StartLine] | @tsv' "$report")
+          echo "  $rule in $store$where"
+        done < <(jq -r '.[] | [.RuleID, .StartLine, .File] | @tsv' "$report")
         echo "remove or redact those observations, then run: engram-backup --scan"
       else
         echo "no secrets found in the engram database"
