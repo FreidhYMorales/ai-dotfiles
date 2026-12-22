@@ -393,17 +393,21 @@ backup() {
 }
 
 verify() {
-  local repo work db count
+  local repo work db count assistant assistant_db
   for repo in "${REPOS[@]}"; do
     work=$(mktemp -d)
     db=""
     if restic -r "$repo" check --quiet >/dev/null &&
       restic -r "$repo" restore latest --tag engram --target "$work" --quiet >/dev/null; then
-      db=$(find "$work" -name engram.db -type f | head -n1)
+      db=$(agents_db "$work")
+    fi
+    assistant="" assistant_db=${db%/engram.db}/npu-assistant/engram.db
+    if [[ -n $db && -f $assistant_db && $(sqlite3 "$assistant_db" 'PRAGMA integrity_check;') == ok ]]; then
+      assistant="; the assistant's store: integrity ok, $(sqlite3 "$assistant_db" 'SELECT count(*) FROM observations;' 2>/dev/null || echo "?") observation(s)"
     fi
     if [[ -n $db && $(sqlite3 "$db" 'PRAGMA integrity_check;') == ok ]]; then
       count=$(sqlite3 "$db" 'SELECT count(*) FROM observations;' 2>/dev/null || echo "?")
-      echo "verified: $repo (integrity ok, $count observation(s))"
+      echo "verified: $repo (integrity ok, $count observation(s)$assistant)"
     else
       failed+=("$repo")
     fi
