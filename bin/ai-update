@@ -269,7 +269,12 @@ upgrade_engram() {
   # The npu-assistant's own store: the new binary migrates it on its next use too.
   if [[ -f $ASSISTANT_DIR/engram.db ]]; then
     mkdir -p "$backup/npu-assistant"
-    sqlite3 "$ASSISTANT_DIR/engram.db" "VACUUM INTO '${backup//\'/\'\'}/npu-assistant/engram.db'"
+    if ! sqlite3 "$ASSISTANT_DIR/engram.db" "VACUUM INTO '${backup//\'/\'\'}/npu-assistant/engram.db'" 2>/dev/null ||
+      ! copy_is_sound "$backup/npu-assistant/engram.db"; then
+      rm -rf "$backup"
+      echo "error: could not back up the assistant's store; engram unchanged" >&2
+      return 1
+    fi
     echo "backed up: the assistant's store -> $backup/npu-assistant"
   fi
   dir=$(dirname "$ENGRAM_BIN")
