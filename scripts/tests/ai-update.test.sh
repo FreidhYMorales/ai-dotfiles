@@ -228,6 +228,14 @@ assert 'the copy holds the agents database' \
   test "$(sqlite3 "$backup/engram.db" 'SELECT t FROM obs' 2>/dev/null)" == kept
 assert 'the copy holds the assistant store too' \
   test "$(sqlite3 "$backup/npu-assistant/engram.db" 'SELECT t FROM obs' 2>/dev/null)" == 'assistant memory'
+home=$(sandbox assistant-unreadable 3.4.0 3.5.0)
+mkdir -p "$home/.local/share/npu-assistant/engram"
+echo 'not a database' >"$home/.local/share/npu-assistant/engram/engram.db"
+update "$home" '' --yes
+assert 'an assistant store that cannot be copied fails the update' test "$LAST_EXIT" -ne 0
+assert 'it says the assistant store could not be backed up' says "could not back up the assistant's store"
+assert 'engram stays unchanged without that copy' engram_is "$home" 3.4.0
+assert 'no partial copy is left behind' test -z "$(compgen -G "$home/.engram-backup-*")"
 
 echo "== keeps the last two copies =="
 
