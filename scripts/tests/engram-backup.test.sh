@@ -233,6 +233,20 @@ assert 'restore puts the assistant store back in its own dir' \
   same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'prefers short answers'
 assert 'the assistant store is not left inside ~/.engram' test ! -e "$fresh/.engram/npu-assistant"
 
+fresh=$(fresh_from assistant-exists "$home")
+assistant_store "$fresh" 'local only'
+backup "$fresh" --restore
+assert 'restore refuses to overwrite an existing assistant store' test "$LAST_EXIT" -ne 0
+assert 'that refusal points to --force' says '--force'
+assert 'the refused restore leaves the assistant store alone' \
+  same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'local only'
+backup "$fresh" --restore --force
+assert 'forced restore over an assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'forced restore replaces the assistant store' \
+  same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'prefers short answers'
+assert 'forced restore keeps the old assistant store aside' \
+  same "$(titles "$(compgen -G "$fresh/.local/share/npu-assistant/engram.before-restore-*")/engram.db")" 'local only'
+
 home=$(ready old-snapshot)
 backup "$home"
 fresh=$(fresh_from old-snapshot-fresh "$home")
