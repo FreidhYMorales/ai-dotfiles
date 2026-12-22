@@ -210,6 +210,37 @@ assert 'without the assistant store the snapshot holds only the agents store' \
   same "$(snapshot_db "$home" engram.db)/$(cd "$home/restored$home/.cache/engram-backup/snapshot" && echo *)" \
   "kept/engram.db protocol-mode.json"
 
+# titles DB: the titles in DB, oldest first.
+titles() { sqlite3 "$1" 'SELECT title FROM observations ORDER BY id' 2>/dev/null; }
+# fresh_from NAME HOME: a new machine holding HOME's repos and password, with no engram data.
+fresh_from() {
+  local fresh
+  fresh=$(sandbox "$1")
+  cp -a "$2/repo-a" "$2/repo-b" "$fresh/"
+  cp -a "$2/.config/restic/engram.pass" "$fresh/.config/restic/"
+  rm -rf "$fresh/.engram"
+  printf '%s\n' "$fresh"
+}
+
+home=$(ready assistant-restore)
+assistant_store "$home" 'prefers short answers'
+backup "$home"
+fresh=$(fresh_from assistant-restore-fresh "$home")
+backup "$fresh" --restore
+assert 'restore with the assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'restore puts the agents store back in ~/.engram' same "$(titles "$fresh/.engram/engram.db")" kept
+assert 'restore puts the assistant store back in its own dir' \
+  same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'prefers short answers'
+assert 'the assistant store is not left inside ~/.engram' test ! -e "$fresh/.engram/npu-assistant"
+
+home=$(ready old-snapshot)
+backup "$home"
+fresh=$(fresh_from old-snapshot-fresh "$home")
+backup "$fresh" --restore
+assert 'a snapshot without the assistant store restores' test "$LAST_EXIT" -eq 0
+assert 'it brings the agents store back' same "$(titles "$fresh/.engram/engram.db")" kept
+assert 'it creates nothing for the assistant' test ! -e "$fresh/.local/share/npu-assistant"
+
 echo "== one run at a time =="
 
 # Timers that fire together (e.g. both missed while the laptop was off) must
