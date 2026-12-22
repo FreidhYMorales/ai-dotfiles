@@ -170,6 +170,102 @@ assert 'restore refuses while engram is running' test "$LAST_EXIT" -ne 0
 assert 'the refusal says to close Claude Code' says 'close every Claude Code session'
 assert 'nothing is restored while engram runs' test ! -e "$fresh/.engram/engram.db"
 
+echo "== the assistant's store =="
+
+# assistant_store HOME TITLE: the npu-assistant's own engram store, with one observation.
+assistant_store() {
+  local dir="$1/.local/share/npu-assistant/engram"
+  mkdir -p "$dir"
+  sqlite3 "$dir/engram.db" \
+    "CREATE TABLE observations(id INTEGER PRIMARY KEY, title TEXT, content TEXT);
+     INSERT INTO observations(title) VALUES ('$2');"
+}
+# snapshot_db HOME REL: titles in the latest snapshot's database at REL (under the staging dir).
+snapshot_db() {
+  rm -rf "$1/restored"
+  RESTIC_PASSWORD_FILE="$1/.config/restic/engram.pass" RESTIC_CACHE_DIR="$1/.cache/restic" \
+    restic -r "$1/repo-a" restore latest --target "$1/restored" --quiet >/dev/null 2>&1
+  sqlite3 "$1/restored$1/.cache/engram-backup/snapshot/$2" 'SELECT title FROM observations ORDER BY id' 2>/dev/null
+}
+
+home=$(ready assistant)
+assistant_store "$home" 'prefers short answers'
+backup "$home"
+assert 'a backup with the assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'the snapshot holds the agents store' same "$(snapshot_db "$home" engram.db)" kept
+assert 'the snapshot holds the assistant store in its own folder' \
+  same "$(snapshot_db "$home" npu-assistant/engram.db)" 'prefers short answers'
+home=$(ready assistant-change)
+assistant_store "$home" 'first memory'
+backup "$home"
+backup "$home"
+assert 'an unchanged assistant store adds no snapshot' same "$(snapshots "$home" "$home/repo-a")" 1
+sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" "INSERT INTO observations(title) VALUES ('second memory');"
+backup "$home"
+assert 'a change only in the assistant store adds a snapshot' same "$(snapshots "$home" "$home/repo-a")" 2
+home=$(ready no-assistant)
+backup "$home"
+assert 'without the assistant store the backup still succeeds' test "$LAST_EXIT" -eq 0
+assert 'without the assistant store the snapshot holds only the agents store' \
+  same "$(snapshot_db "$home" engram.db)/$(cd "$home/restored$home/.cache/engram-backup/snapshot" && echo *)" \
+  "kept/engram.db protocol-mode.json"
+
+# titles DB: the titles in DB, oldest first.
+titles() { sqlite3 "$1" 'SELECT title FROM observations ORDER BY id' 2>/dev/null; }
+# fresh_from NAME HOME: a new machine holding HOME's repos and password, with no engram data.
+fresh_from() {
+  local fresh
+  fresh=$(sandbox "$1")
+  cp -a "$2/repo-a" "$2/repo-b" "$fresh/"
+  cp -a "$2/.config/restic/engram.pass" "$fresh/.config/restic/"
+  rm -rf "$fresh/.engram"
+  printf '%s\n' "$fresh"
+}
+
+home=$(ready assistant-restore)
+assistant_store "$home" 'prefers short answers'
+backup "$home"
+fresh=$(fresh_from assistant-restore-fresh "$home")
+backup "$fresh" --restore
+assert 'restore with the assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'restore puts the agents store back in ~/.engram' same "$(titles "$fresh/.engram/engram.db")" kept
+assert 'restore puts the assistant store back in its own dir' \
+  same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'prefers short answers'
+assert 'the assistant store is not left inside ~/.engram' test ! -e "$fresh/.engram/npu-assistant"
+
+fresh=$(fresh_from assistant-exists "$home")
+assistant_store "$fresh" 'local only'
+backup "$fresh" --restore
+assert 'restore refuses to overwrite an existing assistant store' test "$LAST_EXIT" -ne 0
+assert 'that refusal points to --force' says '--force'
+assert 'the refused restore leaves the assistant store alone' \
+  same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'local only'
+backup "$fresh" --restore --force
+assert 'forced restore over an assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'forced restore replaces the assistant store' \
+  same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'prefers short answers'
+assert 'forced restore keeps the old assistant store aside' \
+  same "$(titles "$(compgen -G "$fresh/.local/share/npu-assistant/engram.before-restore-*")/engram.db")" 'local only'
+
+home=$(ready assistant-verify)
+assistant_store "$home" 'first memory'
+sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" "INSERT INTO observations(title) VALUES ('second memory');"
+backup "$home"
+backup "$home" --verify
+assert 'verify with the assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'verify reads the agents store' says "verified: $home/repo-a (integrity ok, 1 observation(s)"
+assert 'verify checks the assistant store too' says "the assistant's store: integrity ok, 2 observation(s)"
+
+home=$(ready old-snapshot)
+backup "$home"
+backup "$home" --verify
+assert 'verify of a snapshot without the assistant store does not mention it' silent_on "assistant"
+fresh=$(fresh_from old-snapshot-fresh "$home")
+backup "$fresh" --restore
+assert 'a snapshot without the assistant store restores' test "$LAST_EXIT" -eq 0
+assert 'it brings the agents store back' same "$(titles "$fresh/.engram/engram.db")" kept
+assert 'it creates nothing for the assistant' test ! -e "$fresh/.local/share/npu-assistant"
+
 echo "== one run at a time =="
 
 # Timers that fire together (e.g. both missed while the laptop was off) must
@@ -468,6 +564,25 @@ if command -v gitleaks >/dev/null 2>&1; then
   assert 'no .gitignore is added to plain repos' test ! -e "$home/repo-a/.gitignore" -a ! -e "$home/repo-b/.gitignore"
   assert 'nothing is committed in plain repos' same "$(commits "$home/repo-b")$(commits "$home")" 00
   assert 'no scan runs without off-site repos' test ! -e "$home/.local/state/engram-backup/scan.json"
+
+  echo "== the assistant's store is scanned too =="
+
+  home=$(ready assistant-secret)
+  assistant_store "$home" 'prefers short answers'
+  sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" \
+    "INSERT INTO observations(title) VALUES ('token $SECRET');"
+  backup "$home" --scan
+  assert 'a secret in the assistant store fails the scan' test "$LAST_EXIT" -eq 1
+  assert 'the finding names the assistant store and its row' says 'github-pat in npu-assistant observations id=2'
+  assert 'the assistant finding never prints the secret' no_secret
+  aclone=$(offsite "$home" git)
+  repos "$home" "$home/repo-a" "$aclone"
+  backup "$home"
+  assert 'a secret in the assistant store blocks the off-site repo' \
+    failed_with "$home" "$aclone (blocked: secrets found, see engram-backup --scan)"
+  assert 'nothing is pushed while the assistant store holds a secret' same "$(pushed "$home/git-remote.git")" 0
+  assert 'the local repo still gets the assistant store' says "backed up: $home/repo-a"
+  assert 'the blocked assistant run never prints the secret' no_secret
 else
   echo "SKIP  gitleaks not installed; secret scan and off-site cases not run"
 fi

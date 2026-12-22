@@ -99,7 +99,17 @@ pid=$(cat "$FAKE_STATE/serve-pid" 2>/dev/null)
 printf '%s\n' "$FAKE_SERVE_CMDLINE" | rg -qx -- "${!#}" || exit 1
 echo "$pid"
 EOF
-  chmod +x "$home/bin/curl" "$home/bin/claude" "$home/bin/pgrep"
+  # Never the real systemctl: it records each call with the engram version
+  # installed at that moment; the npu-assistant unit is active when
+  # FAKE_ASSISTANT_ACTIVE=1.
+  cat >"$home/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s %s\n' "$*" "$("$ENGRAM_BIN" version | awk '{print $2}')" >>"$FAKE_STATE/systemctl-calls"
+case " $* " in
+  *" is-active "*) [[ ${FAKE_ASSISTANT_ACTIVE:-0} == 1 ]] ;;
+esac
+EOF
+  chmod +x "$home/bin/curl" "$home/bin/claude" "$home/bin/pgrep" "$home/bin/systemctl"
   # A stand-in repo: its install.sh records the call and copies `source` into
   # the build, so a changed source means a changed build.
   mkdir -p "$home/repo"
@@ -210,6 +220,48 @@ assert 'declining makes no backup' no_backup "$home" 3.4.0
 home=$(sandbox accept 3.4.0 3.5.0)
 update "$home" $'y\n'
 assert 'accepting the prompt upgrades' engram_is "$home" 3.5.0
+
+# assistant_store HOME: the npu-assistant's own engram store, with one row.
+assistant_store() {
+  mkdir -p "$1/.local/share/npu-assistant/engram"
+  sqlite3 "$1/.local/share/npu-assistant/engram/engram.db" \
+    "CREATE TABLE obs(t TEXT); INSERT INTO obs VALUES ('assistant memory');"
+}
+assert 'without the assistant store the copy holds only the agents database' \
+  test ! -e "$(compgen -G "$TMP_ROOT/apply/.engram-backup-*" | head -n1)/npu-assistant"
+home=$(sandbox assistant-copy 3.4.0 3.5.0)
+assistant_store "$home"
+update "$home" '' --yes
+assert 'an update with the assistant store exits 0' test "$LAST_EXIT" -eq 0
+backup=$(compgen -G "$home/.engram-backup-*" | head -n1)
+assert 'the copy holds the agents database' \
+  test "$(sqlite3 "$backup/engram.db" 'SELECT t FROM obs' 2>/dev/null)" == kept
+assert 'the copy holds the assistant store too' \
+  test "$(sqlite3 "$backup/npu-assistant/engram.db" 'SELECT t FROM obs' 2>/dev/null)" == 'assistant memory'
+home=$(sandbox assistant-unreadable 3.4.0 3.5.0)
+mkdir -p "$home/.local/share/npu-assistant/engram"
+echo 'not a database' >"$home/.local/share/npu-assistant/engram/engram.db"
+update "$home" '' --yes
+assert 'an assistant store that cannot be copied fails the update' test "$LAST_EXIT" -ne 0
+assert 'it says the assistant store could not be backed up' says "could not back up the assistant's store"
+assert 'engram stays unchanged without that copy' engram_is "$home" 3.4.0
+assert 'no partial copy is left behind' test -z "$(compgen -G "$home/.engram-backup-*")"
+
+# unit_calls HOME: the stop and start calls for the npu-assistant unit, in order,
+# each with the engram version installed when it was made.
+unit_calls() {
+  rg -o '(stop|start) npu-assistant\.service [0-9.]+' "$1/state/systemctl-calls" 2>/dev/null | paste -sd,
+}
+home=$(sandbox assistant-running 3.4.0 3.5.0)
+assistant_store "$home"
+FAKE_ASSISTANT_ACTIVE=1 update "$home" '' --yes
+assert 'an update with the assistant running exits 0' test "$LAST_EXIT" -eq 0
+assert 'the assistant is stopped before the swap and started after it' \
+  test "$(unit_calls "$home")" == 'stop npu-assistant.service 3.4.0,start npu-assistant.service 3.5.0'
+home=$(sandbox assistant-stopped 3.4.0 3.5.0)
+assistant_store "$home"
+update "$home" '' --yes
+assert 'an assistant that was not running is neither stopped nor started' test -z "$(unit_calls "$home")"
 
 echo "== keeps the last two copies =="
 
@@ -440,6 +492,40 @@ assert 'a failed rollback names the copy to use' says "previous binary kept at $
 assert 'a failed rollback keeps that copy' test "$("$home/local/bin/engram-3.4.0.bak" version)" == 'engram 3.4.0'
 
 echo "== restores on a yes =="
+
+# publish_assistant_doctor HOME TAG: release TAG whose doctor writes a row in the
+# store it checks (as a migration would) and counts an error only in the
+# npu-assistant's store.
+publish_assistant_doctor() {
+  local home=$1 tag=$2
+  publish "$home" "$tag"
+  cat >"$home/build-$tag/engram" <<EOF
+#!/usr/bin/env bash
+case \$1 in
+  version) echo "engram $tag" ;;
+  doctor)
+    sqlite3 "\$ENGRAM_DATA_DIR/engram.db" "INSERT INTO obs VALUES ('migrated');"
+    errors=0
+    [[ \$ENGRAM_DATA_DIR == */npu-assistant/engram ]] && errors=1
+    if [[ \${2:-} == --json ]]; then echo "{\"summary\":{\"errors\":\$errors}}"; else echo 'doctor: report'; fi
+    ;;
+esac
+EOF
+  repack "$home" "$tag"
+}
+assistant_has() { [[ $(sqlite3 "$1/.local/share/npu-assistant/engram/engram.db" "SELECT group_concat(t) FROM obs") == "$2" ]]; }
+
+home=$(sandbox restore-assistant 3.4.0 none)
+assistant_store "$home"
+publish_assistant_doctor "$home" 3.5.0
+update "$home" $'y\n' --yes
+assert 'a failed check of the assistant store fails the update' test "$LAST_EXIT" -ne 0
+assert 'the failed check names the assistant store' says "engram doctor failed on the assistant's store"
+assert 'after a yes the previous binary is back' engram_is "$home" 3.4.0
+assert 'after a yes the agents memories are back' has_row "$home" kept
+assert 'after a yes what the new version wrote in the agents store is gone' lacks_row "$home" migrated
+assert 'after a yes the assistant store is back as it was' assistant_has "$home" 'assistant memory'
+assert 'the restore reports the assistant store' says "restored: engram 3.4.0, the database and the assistant's store"
 
 home=$(sandbox restore-doctor-exit 3.4.0 none)
 publish_doctor "$home" 3.5.0 1 '{"status":"error","summary":{"errors":1}}'

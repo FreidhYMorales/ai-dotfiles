@@ -37,6 +37,8 @@ done
 ENGRAM_REPO=${ENGRAM_REPO:-Gentleman-Programming/engram}
 ENGRAM_BIN=${ENGRAM_BIN:-$(command -v engram || true)}
 ENGRAM_DATA_DIR=${ENGRAM_DATA_DIR:-$HOME/.engram}
+# The npu-assistant's own engram store (its ENGRAM_DATA_DIR), kept out of the agents' one.
+ASSISTANT_DIR=$HOME/.local/share/npu-assistant/engram
 PLUGINS_DIR=${CLAUDE_PLUGINS_DIR:-$HOME/.claude/plugins}
 UPDATE_CHECK_CACHE=${UPDATE_CHECK_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ai-dotfiles/engram-latest}
 # The repo this script is linked from: its install.sh regenerates the agent build.
@@ -141,6 +143,25 @@ restart_server() {
   esac
 }
 
+# The npu-assistant service calls the engram CLI on its own store: it must not
+# run while the binary is swapped, checked or put back. Started again only if
+# it was running.
+ASSISTANT_UNIT=npu-assistant.service
+ASSISTANT_STOPPED=0
+stop_assistant() {
+  systemctl --user is-active --quiet "$ASSISTANT_UNIT" 2>/dev/null || return 0
+  if systemctl --user stop "$ASSISTANT_UNIT"; then
+    ASSISTANT_STOPPED=1
+    echo "stopped: $ASSISTANT_UNIT"
+  fi
+}
+# shellcheck disable=SC2329 # called from upgrade_engram's RETURN trap
+start_assistant() {
+  ((ASSISTANT_STOPPED)) || return 0
+  ASSISTANT_STOPPED=0
+  systemctl --user start "$ASSISTANT_UNIT" && echo "started: $ASSISTANT_UNIT"
+}
+
 # prune_copies: keep the two newest database copies and binary copies, matching
 # only the exact names upgrade_engram makes.
 prune_copies() {
@@ -194,7 +215,7 @@ mcp_blocks_restore() {
 # saved since BACKUP are overwritten; then put the binary and database back.
 # False when declined.
 offer_restore() {
-  local current=$1 backup=$2 tmp_bin tmp_db stop_code=0
+  local current=$1 backup=$2 tmp_bin tmp_db tmp_assistant="" stop_code=0
   mcp_blocks_restore "$current" "$backup" && return 0
   local question="Restore engram $current and the database from before the update? Memories saved since then are lost."
   [[ -d $backup ]] || question="Restore engram $current? There is no database copy, so the database stays as it is."
@@ -217,6 +238,21 @@ offer_restore() {
       echo "error: restore failed; copy kept: $ENGRAM_BIN-$current.bak" >&2
     fi
   # Prepare both before replacing either: all or nothing.
+  elif [[ -f $backup/npu-assistant/engram.db ]]; then
+    # The assistant's store too, prepared with the others: all or nothing.
+    tmp_assistant=$ASSISTANT_DIR/.engram.db.restore
+    if copy_is_sound "$backup/engram.db" && copy_is_sound "$backup/npu-assistant/engram.db" &&
+      cp -p "$ENGRAM_BIN-$current.bak" "$tmp_bin" && cp -p "$backup/engram.db" "$tmp_db" &&
+      cp -p "$backup/npu-assistant/engram.db" "$tmp_assistant" &&
+      mv -f "$tmp_bin" "$ENGRAM_BIN" && mv -f "$tmp_db" "$ENGRAM_DATA_DIR/engram.db" &&
+      mv -f "$tmp_assistant" "$ASSISTANT_DIR/engram.db" &&
+      rm -f "$ENGRAM_DATA_DIR/engram.db-wal" "$ENGRAM_DATA_DIR/engram.db-shm" \
+        "$ASSISTANT_DIR/engram.db-wal" "$ASSISTANT_DIR/engram.db-shm"; then
+      echo "restored: engram $current, the database and the assistant's store. Restart Claude Code to use them."
+    else
+      rm -f "$tmp_bin" "$tmp_db" "$tmp_assistant"
+      echo "error: restore failed; copies kept: $ENGRAM_BIN-$current.bak and $backup" >&2
+    fi
   elif copy_is_sound "$backup/engram.db" &&
     cp -p "$ENGRAM_BIN-$current.bak" "$tmp_bin" && cp -p "$backup/engram.db" "$tmp_db" &&
     mv -f "$tmp_bin" "$ENGRAM_BIN" && mv -f "$tmp_db" "$ENGRAM_DATA_DIR/engram.db" &&
@@ -234,7 +270,7 @@ upgrade_engram() {
   local current=$1 latest=$2 work asset base stamp backup dir
   work=$(mktemp -d)
   # shellcheck disable=SC2064 # expand $work now
-  trap "rm -rf '$work'" RETURN
+  trap "rm -rf '$work'; start_assistant" RETURN
   asset="engram_${latest}_$(platform).tar.gz"
   base="https://github.com/$ENGRAM_REPO/releases/download/v$latest"
 
@@ -264,6 +300,17 @@ upgrade_engram() {
     fi
     echo "backed up: database -> $backup"
   fi
+  # The npu-assistant's own store: the new binary migrates it on its next use too.
+  if [[ -f $ASSISTANT_DIR/engram.db ]]; then
+    mkdir -p "$backup/npu-assistant"
+    if ! sqlite3 "$ASSISTANT_DIR/engram.db" "VACUUM INTO '${backup//\'/\'\'}/npu-assistant/engram.db'" 2>/dev/null ||
+      ! copy_is_sound "$backup/npu-assistant/engram.db"; then
+      rm -rf "$backup"
+      echo "error: could not back up the assistant's store; engram unchanged" >&2
+      return 1
+    fi
+    echo "backed up: the assistant's store -> $backup/npu-assistant"
+  fi
   dir=$(dirname "$ENGRAM_BIN")
   # A temporary name first: a partial copy must not replace an older copy.
   if ! cp -p "$ENGRAM_BIN" "$dir/.engram-$current.new.bak" ||
@@ -275,6 +322,7 @@ upgrade_engram() {
   fi
   echo "backed up: binary -> $ENGRAM_BIN-$current.bak"
 
+  stop_assistant
   install -m 755 "$work/engram" "$dir/.engram.new"
   mv -f "$dir/.engram.new" "$ENGRAM_BIN"
 
@@ -297,6 +345,16 @@ upgrade_engram() {
     echo "error: engram doctor failed" >&2
     offer_restore "$current" "$backup" || print_restore_commands "$current" "$backup"
     return 1
+  fi
+  local assistant_errors
+  if [[ -f $ASSISTANT_DIR/engram.db ]]; then
+    assistant_errors=$(ENGRAM_DATA_DIR=$ASSISTANT_DIR "$ENGRAM_BIN" doctor --json </dev/null 2>/dev/null |
+      jq -r '.summary.errors' 2>/dev/null || true)
+    if [[ $assistant_errors =~ ^[0-9]+$ ]] && ((assistant_errors > 0)); then
+      echo "error: engram doctor failed on the assistant's store" >&2
+      offer_restore "$current" "$backup" || print_restore_commands "$current" "$backup"
+      return 1
+    fi
   fi
   rm -f "$UPDATE_CHECK_CACHE"
   if ((doctor_code == 0)); then prune_copies; fi
