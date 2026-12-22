@@ -493,6 +493,40 @@ assert 'a failed rollback keeps that copy' test "$("$home/local/bin/engram-3.4.0
 
 echo "== restores on a yes =="
 
+# publish_assistant_doctor HOME TAG: release TAG whose doctor writes a row in the
+# store it checks (as a migration would) and counts an error only in the
+# npu-assistant's store.
+publish_assistant_doctor() {
+  local home=$1 tag=$2
+  publish "$home" "$tag"
+  cat >"$home/build-$tag/engram" <<EOF
+#!/usr/bin/env bash
+case \$1 in
+  version) echo "engram $tag" ;;
+  doctor)
+    sqlite3 "\$ENGRAM_DATA_DIR/engram.db" "INSERT INTO obs VALUES ('migrated');"
+    errors=0
+    [[ \$ENGRAM_DATA_DIR == */npu-assistant/engram ]] && errors=1
+    if [[ \${2:-} == --json ]]; then echo "{\"summary\":{\"errors\":\$errors}}"; else echo 'doctor: report'; fi
+    ;;
+esac
+EOF
+  repack "$home" "$tag"
+}
+assistant_has() { [[ $(sqlite3 "$1/.local/share/npu-assistant/engram/engram.db" "SELECT group_concat(t) FROM obs") == "$2" ]]; }
+
+home=$(sandbox restore-assistant 3.4.0 none)
+assistant_store "$home"
+publish_assistant_doctor "$home" 3.5.0
+update "$home" $'y\n' --yes
+assert 'a failed check of the assistant store fails the update' test "$LAST_EXIT" -ne 0
+assert 'the failed check names the assistant store' says "engram doctor failed on the assistant's store"
+assert 'after a yes the previous binary is back' engram_is "$home" 3.4.0
+assert 'after a yes the agents memories are back' has_row "$home" kept
+assert 'after a yes what the new version wrote in the agents store is gone' lacks_row "$home" migrated
+assert 'after a yes the assistant store is back as it was' assistant_has "$home" 'assistant memory'
+assert 'the restore reports the assistant store' says "restored: engram 3.4.0, the database and the assistant's store"
+
 home=$(sandbox restore-doctor-exit 3.4.0 none)
 publish_doctor "$home" 3.5.0 1 '{"status":"error","summary":{"errors":1}}'
 update "$home" $'y\n' --yes
