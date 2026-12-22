@@ -508,6 +508,25 @@ if command -v gitleaks >/dev/null 2>&1; then
   assert 'no .gitignore is added to plain repos' test ! -e "$home/repo-a/.gitignore" -a ! -e "$home/repo-b/.gitignore"
   assert 'nothing is committed in plain repos' same "$(commits "$home/repo-b")$(commits "$home")" 00
   assert 'no scan runs without off-site repos' test ! -e "$home/.local/state/engram-backup/scan.json"
+
+  echo "== the assistant's store is scanned too =="
+
+  home=$(ready assistant-secret)
+  assistant_store "$home" 'prefers short answers'
+  sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" \
+    "INSERT INTO observations(title) VALUES ('token $SECRET');"
+  backup "$home" --scan
+  assert 'a secret in the assistant store fails the scan' test "$LAST_EXIT" -eq 1
+  assert 'the finding names the assistant store and its row' says 'github-pat in npu-assistant observations id=2'
+  assert 'the assistant finding never prints the secret' no_secret
+  aclone=$(offsite "$home" git)
+  repos "$home" "$home/repo-a" "$aclone"
+  backup "$home"
+  assert 'a secret in the assistant store blocks the off-site repo' \
+    failed_with "$home" "$aclone (blocked: secrets found, see engram-backup --scan)"
+  assert 'nothing is pushed while the assistant store holds a secret' same "$(pushed "$home/git-remote.git")" 0
+  assert 'the local repo still gets the assistant store' says "backed up: $home/repo-a"
+  assert 'the blocked assistant run never prints the secret' no_secret
 else
   echo "SKIP  gitleaks not installed; secret scan and off-site cases not run"
 fi
