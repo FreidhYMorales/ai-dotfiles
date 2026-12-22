@@ -99,7 +99,17 @@ pid=$(cat "$FAKE_STATE/serve-pid" 2>/dev/null)
 printf '%s\n' "$FAKE_SERVE_CMDLINE" | rg -qx -- "${!#}" || exit 1
 echo "$pid"
 EOF
-  chmod +x "$home/bin/curl" "$home/bin/claude" "$home/bin/pgrep"
+  # Never the real systemctl: it records each call with the engram version
+  # installed at that moment; the npu-assistant unit is active when
+  # FAKE_ASSISTANT_ACTIVE=1.
+  cat >"$home/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s %s\n' "$*" "$("$ENGRAM_BIN" version | awk '{print $2}')" >>"$FAKE_STATE/systemctl-calls"
+case " $* " in
+  *" is-active "*) [[ ${FAKE_ASSISTANT_ACTIVE:-0} == 1 ]] ;;
+esac
+EOF
+  chmod +x "$home/bin/curl" "$home/bin/claude" "$home/bin/pgrep" "$home/bin/systemctl"
   # A stand-in repo: its install.sh records the call and copies `source` into
   # the build, so a changed source means a changed build.
   mkdir -p "$home/repo"
@@ -236,6 +246,22 @@ assert 'an assistant store that cannot be copied fails the update' test "$LAST_E
 assert 'it says the assistant store could not be backed up' says "could not back up the assistant's store"
 assert 'engram stays unchanged without that copy' engram_is "$home" 3.4.0
 assert 'no partial copy is left behind' test -z "$(compgen -G "$home/.engram-backup-*")"
+
+# unit_calls HOME: the stop and start calls for the npu-assistant unit, in order,
+# each with the engram version installed when it was made.
+unit_calls() {
+  rg -o '(stop|start) npu-assistant\.service [0-9.]+' "$1/state/systemctl-calls" 2>/dev/null | paste -sd,
+}
+home=$(sandbox assistant-running 3.4.0 3.5.0)
+assistant_store "$home"
+FAKE_ASSISTANT_ACTIVE=1 update "$home" '' --yes
+assert 'an update with the assistant running exits 0' test "$LAST_EXIT" -eq 0
+assert 'the assistant is stopped before the swap and started after it' \
+  test "$(unit_calls "$home")" == 'stop npu-assistant.service 3.4.0,start npu-assistant.service 3.5.0'
+home=$(sandbox assistant-stopped 3.4.0 3.5.0)
+assistant_store "$home"
+update "$home" '' --yes
+assert 'an assistant that was not running is neither stopped nor started' test -z "$(unit_calls "$home")"
 
 echo "== keeps the last two copies =="
 
