@@ -247,8 +247,19 @@ assert 'forced restore replaces the assistant store' \
 assert 'forced restore keeps the old assistant store aside' \
   same "$(titles "$(compgen -G "$fresh/.local/share/npu-assistant/engram.before-restore-*")/engram.db")" 'local only'
 
+home=$(ready assistant-verify)
+assistant_store "$home" 'first memory'
+sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" "INSERT INTO observations(title) VALUES ('second memory');"
+backup "$home"
+backup "$home" --verify
+assert 'verify with the assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'verify reads the agents store' says "verified: $home/repo-a (integrity ok, 1 observation(s)"
+assert 'verify checks the assistant store too' says "the assistant's store: integrity ok, 2 observation(s)"
+
 home=$(ready old-snapshot)
 backup "$home"
+backup "$home" --verify
+assert 'verify of a snapshot without the assistant store does not mention it' silent_on "assistant"
 fresh=$(fresh_from old-snapshot-fresh "$home")
 backup "$fresh" --restore
 assert 'a snapshot without the assistant store restores' test "$LAST_EXIT" -eq 0
