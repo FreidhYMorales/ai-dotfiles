@@ -143,6 +143,25 @@ restart_server() {
   esac
 }
 
+# The npu-assistant service calls the engram CLI on its own store: it must not
+# run while the binary is swapped, checked or put back. Started again only if
+# it was running.
+ASSISTANT_UNIT=npu-assistant.service
+ASSISTANT_STOPPED=0
+stop_assistant() {
+  systemctl --user is-active --quiet "$ASSISTANT_UNIT" 2>/dev/null || return 0
+  if systemctl --user stop "$ASSISTANT_UNIT"; then
+    ASSISTANT_STOPPED=1
+    echo "stopped: $ASSISTANT_UNIT"
+  fi
+}
+# shellcheck disable=SC2329 # called from upgrade_engram's RETURN trap
+start_assistant() {
+  ((ASSISTANT_STOPPED)) || return 0
+  ASSISTANT_STOPPED=0
+  systemctl --user start "$ASSISTANT_UNIT" && echo "started: $ASSISTANT_UNIT"
+}
+
 # prune_copies: keep the two newest database copies and binary copies, matching
 # only the exact names upgrade_engram makes.
 prune_copies() {
@@ -236,7 +255,7 @@ upgrade_engram() {
   local current=$1 latest=$2 work asset base stamp backup dir
   work=$(mktemp -d)
   # shellcheck disable=SC2064 # expand $work now
-  trap "rm -rf '$work'" RETURN
+  trap "rm -rf '$work'; start_assistant" RETURN
   asset="engram_${latest}_$(platform).tar.gz"
   base="https://github.com/$ENGRAM_REPO/releases/download/v$latest"
 
@@ -288,6 +307,7 @@ upgrade_engram() {
   fi
   echo "backed up: binary -> $ENGRAM_BIN-$current.bak"
 
+  stop_assistant
   install -m 755 "$work/engram" "$dir/.engram.new"
   mv -f "$dir/.engram.new" "$ENGRAM_BIN"
 
