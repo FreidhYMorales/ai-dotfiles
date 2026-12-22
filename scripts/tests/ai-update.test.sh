@@ -211,6 +211,24 @@ home=$(sandbox accept 3.4.0 3.5.0)
 update "$home" $'y\n'
 assert 'accepting the prompt upgrades' engram_is "$home" 3.5.0
 
+# assistant_store HOME: the npu-assistant's own engram store, with one row.
+assistant_store() {
+  mkdir -p "$1/.local/share/npu-assistant/engram"
+  sqlite3 "$1/.local/share/npu-assistant/engram/engram.db" \
+    "CREATE TABLE obs(t TEXT); INSERT INTO obs VALUES ('assistant memory');"
+}
+assert 'without the assistant store the copy holds only the agents database' \
+  test ! -e "$(compgen -G "$TMP_ROOT/apply/.engram-backup-*" | head -n1)/npu-assistant"
+home=$(sandbox assistant-copy 3.4.0 3.5.0)
+assistant_store "$home"
+update "$home" '' --yes
+assert 'an update with the assistant store exits 0' test "$LAST_EXIT" -eq 0
+backup=$(compgen -G "$home/.engram-backup-*" | head -n1)
+assert 'the copy holds the agents database' \
+  test "$(sqlite3 "$backup/engram.db" 'SELECT t FROM obs' 2>/dev/null)" == kept
+assert 'the copy holds the assistant store too' \
+  test "$(sqlite3 "$backup/npu-assistant/engram.db" 'SELECT t FROM obs' 2>/dev/null)" == 'assistant memory'
+
 echo "== keeps the last two copies =="
 
 # old_copies HOME VERSION...: three dated database copies and one binary per VERSION.
