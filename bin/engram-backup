@@ -332,7 +332,12 @@ unpublished() {
 backup() {
   stage || return
   local repo digest state offsite scanned=0 rc blocked=""
-  digest=$(cat "$STAGING"/* | sha256sum | cut -d' ' -f1)
+  # The agents' files first, as before the assistant's store existed, so an
+  # unchanged agents-only snapshot keeps its digest.
+  digest=$({
+    find "$STAGING" -maxdepth 1 -type f -print0 | sort -z | xargs -0 cat
+    [[ ! -f $STAGING/npu-assistant/engram.db ]] || cat "$STAGING/npu-assistant/engram.db"
+  } | sha256sum | cut -d' ' -f1)
   mkdir -p "$STATE_DIR"
   for repo in "${REPOS[@]}"; do
     # Content-based skip: every copy is a new file, so restic's
