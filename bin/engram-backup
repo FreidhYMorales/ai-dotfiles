@@ -411,8 +411,12 @@ verify() {
   done
 }
 
+# agents_db DIR: the agents' engram.db in a snapshot restored under DIR (the
+# staging dir's own engram.db, never the assistant's under npu-assistant/).
+agents_db() { find "$1" -path '*/engram-backup/snapshot/engram.db' -type f | head -n1; }
+
 restore() {
-  local repo work db stamp
+  local repo work db snap stamp
   if [[ -e $DATA_DIR/engram.db && ${FORCE:-0} != 1 ]]; then
     echo "error: $DATA_DIR/engram.db already exists; rerun with --restore --force to replace it (the old data is kept aside)" >&2
     failed+=("$DATA_DIR (exists)")
@@ -426,16 +430,23 @@ restore() {
   for repo in "${REPOS[@]}"; do
     work=$(mktemp -d)
     if restic -r "$repo" restore latest --tag engram --target "$work" --quiet >/dev/null 2>&1; then
-      db=$(find "$work" -name engram.db -type f | head -n1)
+      db=$(agents_db "$work")
       if [[ -n $db && $(sqlite3 "$db" 'PRAGMA integrity_check;') == ok ]]; then
+        snap=$(dirname "$db")
         if [[ -e $DATA_DIR ]]; then
           stamp=$(date +%Y%m%d-%H%M%S)
           mv "$DATA_DIR" "${DATA_DIR%/}.before-restore-$stamp"
           echo "kept the old data at ${DATA_DIR%/}.before-restore-$stamp"
         fi
         mkdir -p "$DATA_DIR"
-        cp -a "$(dirname "$db")/." "$DATA_DIR/"
+        # Everything in the snapshot but the assistant's store, which has its own dir.
+        find "$snap" -mindepth 1 -maxdepth 1 ! -name npu-assistant -exec cp -a {} "$DATA_DIR/" \;
         echo "restored: $repo -> $DATA_DIR ($(sqlite3 "$DATA_DIR/engram.db" 'SELECT count(*) FROM observations;' 2>/dev/null || echo '?') observation(s))"
+        if [[ -f $snap/npu-assistant/engram.db ]]; then
+          mkdir -p "$ASSISTANT_DIR"
+          cp -a "$snap/npu-assistant/." "$ASSISTANT_DIR/"
+          echo "restored: the assistant's store -> $ASSISTANT_DIR"
+        fi
         rm -rf "$work"
         return
       fi
