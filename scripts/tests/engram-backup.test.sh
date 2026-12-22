@@ -170,6 +170,38 @@ assert 'restore refuses while engram is running' test "$LAST_EXIT" -ne 0
 assert 'the refusal says to close Claude Code' says 'close every Claude Code session'
 assert 'nothing is restored while engram runs' test ! -e "$fresh/.engram/engram.db"
 
+echo "== the assistant's store =="
+
+# assistant_store HOME TITLE: the npu-assistant's own engram store, with one observation.
+assistant_store() {
+  local dir="$1/.local/share/npu-assistant/engram"
+  mkdir -p "$dir"
+  sqlite3 "$dir/engram.db" \
+    "CREATE TABLE observations(id INTEGER PRIMARY KEY, title TEXT, content TEXT);
+     INSERT INTO observations(title) VALUES ('$2');"
+}
+# snapshot_db HOME REL: titles in the latest snapshot's database at REL (under the staging dir).
+snapshot_db() {
+  rm -rf "$1/restored"
+  RESTIC_PASSWORD_FILE="$1/.config/restic/engram.pass" RESTIC_CACHE_DIR="$1/.cache/restic" \
+    restic -r "$1/repo-a" restore latest --target "$1/restored" --quiet >/dev/null 2>&1
+  sqlite3 "$1/restored$1/.cache/engram-backup/snapshot/$2" 'SELECT title FROM observations ORDER BY id' 2>/dev/null
+}
+
+home=$(ready assistant)
+assistant_store "$home" 'prefers short answers'
+backup "$home"
+assert 'a backup with the assistant store succeeds' test "$LAST_EXIT" -eq 0
+assert 'the snapshot holds the agents store' same "$(snapshot_db "$home" engram.db)" kept
+assert 'the snapshot holds the assistant store in its own folder' \
+  same "$(snapshot_db "$home" npu-assistant/engram.db)" 'prefers short answers'
+home=$(ready no-assistant)
+backup "$home"
+assert 'without the assistant store the backup still succeeds' test "$LAST_EXIT" -eq 0
+assert 'without the assistant store the snapshot holds only the agents store' \
+  same "$(snapshot_db "$home" engram.db)/$(cd "$home/restored$home/.cache/engram-backup/snapshot" && echo *)" \
+  "kept/engram.db protocol-mode.json"
+
 echo "== one run at a time =="
 
 # Timers that fire together (e.g. both missed while the laptop was off) must
