@@ -37,6 +37,8 @@ done
 ENGRAM_REPO=${ENGRAM_REPO:-Gentleman-Programming/engram}
 ENGRAM_BIN=${ENGRAM_BIN:-$(command -v engram || true)}
 ENGRAM_DATA_DIR=${ENGRAM_DATA_DIR:-$HOME/.engram}
+# The npu-assistant's own engram store (its ENGRAM_DATA_DIR), kept out of the agents' one.
+ASSISTANT_DIR=$HOME/.local/share/npu-assistant/engram
 PLUGINS_DIR=${CLAUDE_PLUGINS_DIR:-$HOME/.claude/plugins}
 UPDATE_CHECK_CACHE=${UPDATE_CHECK_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ai-dotfiles/engram-latest}
 # The repo this script is linked from: its install.sh regenerates the agent build.
@@ -263,6 +265,12 @@ upgrade_engram() {
       return 1
     fi
     echo "backed up: database -> $backup"
+  fi
+  # The npu-assistant's own store: the new binary migrates it on its next use too.
+  if [[ -f $ASSISTANT_DIR/engram.db ]]; then
+    mkdir -p "$backup/npu-assistant"
+    sqlite3 "$ASSISTANT_DIR/engram.db" "VACUUM INTO '${backup//\'/\'\'}/npu-assistant/engram.db'"
+    echo "backed up: the assistant's store -> $backup/npu-assistant"
   fi
   dir=$(dirname "$ENGRAM_BIN")
   # A temporary name first: a partial copy must not replace an older copy.
