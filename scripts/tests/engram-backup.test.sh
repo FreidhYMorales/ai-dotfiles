@@ -247,6 +247,25 @@ assert 'forced restore replaces the assistant store' \
 assert 'forced restore keeps the old assistant store aside' \
   same "$(titles "$(compgen -G "$fresh/.local/share/npu-assistant/engram.before-restore-*")/engram.db")" 'local only'
 
+# Whatever order the snapshot's files are listed in, the agents' db goes to ~/.engram
+# and never the assistant's: a find wrapper on PATH fixes the listing order (story 51).
+for order in assistant-first agents-first; do
+  mkdir -p "$TMP_ROOT/find-$order"
+  sort_flag=$([[ $order == assistant-first ]] && echo -r || echo)
+  printf '#!/usr/bin/env bash\n%s "$@" | sort %s\n' "$(command -v find)" "$sort_flag" \
+    >"$TMP_ROOT/find-$order/find"
+  chmod +x "$TMP_ROOT/find-$order/find"
+  fresh=$(fresh_from "assistant-$order" "$home")
+  EXTRA_ENV=(PATH="$TMP_ROOT/find-$order:$PATH")
+  backup "$fresh" --restore
+  EXTRA_ENV=()
+  assert "restore listed $order succeeds" test "$LAST_EXIT" -eq 0
+  assert "restore listed $order puts the agents store in ~/.engram" \
+    same "$(titles "$fresh/.engram/engram.db")" kept
+  assert "restore listed $order puts the assistant store in its own dir" \
+    same "$(titles "$fresh/.local/share/npu-assistant/engram/engram.db")" 'prefers short answers'
+done
+
 home=$(ready assistant-verify)
 assistant_store "$home" 'first memory'
 sqlite3 "$home/.local/share/npu-assistant/engram/engram.db" "INSERT INTO observations(title) VALUES ('second memory');"
